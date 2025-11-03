@@ -2,39 +2,49 @@
 
 This repository contains a PowerShell script to migrate Oracle databases from on-premises servers to AWS RDS Oracle instances via S3.
 
----
 
-## Overview
+##  Overview
 
 This script automates the following migration workflow:
 
-1. **Export** database from on-premises Oracle using Data Pump (`expdp`)
-2. **Upload** dump file to AWS S3 bucket
-3. **Download** dump file from S3 to jump server
-4. **Import** to AWS RDS Oracle instance using Data Pump (`impdp`)
-5. **Verify** data integrity on RDS
+1. **Connect** from Windows machine to Linux server (where Oracle runs) via SSH
+2. **Export** Oracle database on Linux server using Data Pump (`expdp`)
+3. **Save** dump file to NAS partition mounted on Linux server
+4. **Upload** dump file from Linux/NAS to AWS S3 bucket
+5. **Download** to RDS using S3 integration
+6. **Import** to AWS RDS Oracle instance
+7. **Verify** data integrity on RDS
 
 **Architecture:**
 ```
-┌─────────────────┐         ┌──────────────┐         ┌─────────────┐
-│   On-Prem       │         │ Jump Server  │         │  AWS RDS    │
-│   Oracle DB     │ ──────► │ (Windows)    │ ──────► │  Oracle     │
-└─────────────────┘         └──────────────┘         └─────────────┘
-                                    │
-                                    ▼
-                            ┌──────────────┐
-                            │   AWS S3     │
-                            │   Bucket     │
-                            └──────────────┘
+┌──────────────┐    SSH    ┌─────────────────────┐
+│   Windows    │ ────────► │   Linux Server      │
+│   Machine    │           │                     │
+│ (Run Script) │           │  - Oracle Database  │
+└──────────────┘           │  - NAS Mounted      │
+                           └─────────────────────┘
+                                     │
+                                     │ Upload
+                                     ▼
+                           ┌─────────────────────┐
+                           │      AWS S3         │
+                           │      Bucket         │
+                           └─────────────────────┘
+                                     │
+                                     │ Download (S3 Integration)
+                                     ▼
+                           ┌─────────────────────┐
+                           │    AWS RDS Oracle   │
+                           └─────────────────────┘
 ```
 
 ---
 
-## Prerequisites
+##  Prerequisites
 
-### 1. Jump Server Requirements
+### 1. Windows Machine Requirements
 
-The script must run on a Windows jump server with the following installed:
+The script must run on a Windows machine with the following installed:
 
 #### **Oracle Client**
 - Download: [Oracle Instant Client](https://www.oracle.com/database/technologies/instant-client/downloads.html)
@@ -67,19 +77,24 @@ $PSVersionTable.PSVersion
 
 ### 2. Network Connectivity
 
-Ensure the jump server can connect to:
--  On-premises Oracle database (port 1521)
+Ensure the Windows machine can connect to:
+-  Linux server via SSH (port 22)
 -  AWS RDS Oracle instance (port 1521)
 -  AWS S3 (HTTPS/443)
 
+The Linux server must have:
+-  Oracle Database installed and running
+-  NAS mounted and accessible
+-  AWS CLI installed (or script will attempt to install)
+
 **Test connectivity:**
-```powershell
-# Test on-prem Oracle
-Test-NetConnection -ComputerName <on-prem-host> -Port 1521
+````powershell
+# Test SSH to Linux server
+Test-NetConnection -ComputerName  -Port 22
 
 # Test RDS Oracle
-Test-NetConnection -ComputerName <rds-endpoint> -Port 1521
-```
+Test-NetConnection -ComputerName  -Port 1521
+````
 
 ### 3. Database Permissions
 
@@ -125,7 +140,7 @@ Get-PSDrive -PSProvider FileSystem
 
 ---
 
-## Quick Start
+##  Quick Start
 
 ### Step 1: Download the Script
 
@@ -154,7 +169,7 @@ cd C:\path\to\script
 
 ---
 
-## Configuration
+##  Configuration
 
 Edit the **CONFIGURATION SECTION** in `Migrate-OracleToRDS.ps1`:
 
@@ -222,7 +237,7 @@ $WorkingDirectory = "D:\OracleMigration"  # Path with sufficient disk space
 
 ---
 
-## Running the Migration
+##  Running the Migration
 
 ### Option 1: Interactive Execution
 
@@ -259,7 +274,7 @@ Register-ScheduledTask -TaskName "Oracle_Migration" -Action $action -Trigger $tr
 
 ---
 
-## What the Script Does
+##  What the Script Does
 
 ### Step 1: Connection Testing
 - Tests connectivity to on-prem Oracle
@@ -310,8 +325,7 @@ MYSCHEMA       PRODUCTS                     5000
 
 ---
 
-
-## Pre-Migration Checklist
+##  Pre-Migration Checklist
 
 - [ ] Jump server meets all prerequisites
 - [ ] Oracle Client installed and in PATH
@@ -331,22 +345,6 @@ MYSCHEMA       PRODUCTS                     5000
 
 ---
 
-## Support
-
-### Getting Help
-
-**Before running the script:**
-1. Complete the Pre-Migration Checklist above
-2. Review the Troubleshooting section
-3. Test all connections manually
-
-**If you encounter issues:**
-1. Check the error message carefully
-2. Review the log files:
-   - Export log: `<DATA_PUMP_DIR>\export_*.log` on on-prem server
-   - Import log: `<DATA_PUMP_DIR>\import_*.log` on RDS
-3. Consult the Troubleshooting section above
-
 **Additional Resources:**
 - [Oracle Data Pump Documentation](https://docs.oracle.com/en/database/oracle/oracle-database/21/sutil/oracle-data-pump-overview.html)
 - [AWS RDS Oracle Documentation](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/CHAP_Oracle.html)
@@ -354,8 +352,22 @@ MYSCHEMA       PRODUCTS                     5000
 
 ---
 
-## License
+##  License
 
 This script is provided as-is for database migration purposes. Use at your own risk.
 
 ---
+
+##  Important Notes
+
+1. **Always test in a non-production environment first**
+2. **Backup your data before migration**
+3. **Schedule migrations during maintenance windows**
+4. **Monitor RDS performance after migration**
+5. **Update application connection strings to point to RDS**
+6. **Keep the dump files until you verify the migration**
+7. **Review and test all database objects after import**
+
+---
+
+**Ready to migrate? Follow the Quick Start guide above!** 
